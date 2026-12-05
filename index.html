@@ -491,13 +491,14 @@ function openShipment(id) {
   const partName = pid => (byId(S.d.parts, pid) || {}).name || "";
   const invHtml = id ? `<div class="section"><h4>Factory invoice <label class="btn sm" style="cursor:pointer">${s.invoice_path ? "Replace" : "Upload"} (PDF or Excel)<input type="file" id="invUp" accept=".xlsx,.xls,.csv,application/pdf" hidden></label></h4>
     <div class="small">${s.invoice_path ? `<button class="linkbtn" id="invOpen">${esc(s.invoice_path.split("/").pop())}</button>` : `<span class="muted">No invoice attached. An Excel invoice also fills in the lines.</span>`}</div></div>` : "";
-  const linesHtml = id ? invHtml + `<div class="section"><h4>Lines <span style="display:flex;gap:6px"><button class="btn sm" id="addWarr" title="Add the factory warranty parts we've requested and not yet received">+ Requested warranty parts</button><button class="btn sm" id="addLine">+ Add line</button></span></h4>
+  const isParts = s.kind === "parts", unlinked = ls.filter(l => !l.model_id && !l.part_id);
+  const linesHtml = id ? invHtml + (unlinked.length ? `<div class="section" style="border:1px solid var(--red);background:var(--red-bg);padding:8px 10px;border-radius:6px"><b style="color:var(--red)">${unlinked.length} line${unlinked.length === 1 ? " isn't" : "s aren't"} linked to a part.</b> <span class="small">They won't go into stock when the shipment is received. Pick the part for each one below${isParts ? "" : ", or remove the line"}.</span></div>` : "") + `<div class="section"><h4>Lines <span style="display:flex;gap:6px"><button class="btn sm" id="addWarr" title="Add the factory warranty parts we've requested and not yet received">+ Requested warranty parts</button><button class="btn sm" id="addLine">+ Add line</button></span></h4>
     <table><thead><tr><th>Item</th><th>Linked to</th><th class="r">Qty</th><th class="r">Unit AUD</th><th class="r">Recv</th><th></th></tr></thead><tbody>
-    ${ls.map(l => `<tr><td>${esc(l.description)}${l.spec ? `<div class="small muted">${esc(l.spec)}</div>` : ""}${l.notes ? `<div class="small" style="color:var(--amber)">${esc(l.notes)}</div>` : ""}</td><td class="small">${l.model_id ? esc(model(l.model_id).name) : l.part_id ? esc(partName(l.part_id).replace(/^(TECH )?Arctic Leopard /, "")) : `<input class="linkpart" data-line="${l.id}" list="partList" placeholder="Not linked: pick a part" style="min-width:200px">`}${l.model_id ? "" : `<label class="wl"><input type="checkbox" data-wl="${l.id}"${l.for_warranty ? " checked" : ""}${l.qty_received >= l.qty && l.qty_received ? " disabled" : ""}> Warranty part</label>`}</td><td class="r">${l.qty}</td><td class="r">${money(aud(l.unit_usd, s.fx_rate), 2)}</td><td class="r">${l.part_id ? l.qty_received : l.model_id ? "" : ""}</td><td><button class="rm" data-rml="${l.id}" title="Remove line">×</button></td></tr>`).join("")}
+    ${ls.map(l => `<tr><td>${esc(l.description)}${l.spec ? `<div class="small muted">${esc(l.spec)}</div>` : ""}${l.notes ? `<div class="small" style="color:var(--amber)">${esc(l.notes)}</div>` : ""}</td><td class="small">${l.model_id ? esc(model(l.model_id).name) : l.part_id ? esc(partName(l.part_id).replace(/^(TECH )?Arctic Leopard /, "")) : `<div class="small" style="color:var(--red);font-weight:600">⚠ Not linked to a part: won't go into stock</div><input class="linkpart" data-line="${l.id}" list="partList" placeholder="Pick a part" style="min-width:200px;border-color:var(--red)">`}${l.model_id ? "" : `<label class="wl"><input type="checkbox" data-wl="${l.id}"${l.for_warranty ? " checked" : ""}${l.qty_received >= l.qty && l.qty_received ? " disabled" : ""}> Warranty part</label>`}</td><td class="r">${l.qty}</td><td class="r">${money(aud(l.unit_usd, s.fx_rate), 2)}</td><td class="r">${l.part_id ? l.qty_received : l.model_id ? "" : ""}</td><td><button class="rm" data-rml="${l.id}" title="Remove line">×</button></td></tr>`).join("")}
     </tbody></table>
     <div id="lineForm" hidden></div>
     <p class="small muted" style="margin:0">Lines ticked <b>Warranty part</b> don't go into stock when received: they're matched to the claims waiting for that part (oldest first), marked Received there and noted in the claim's log. Any extra goes into stock.</p>
-    <p class="small muted" style="margin:0">${bikesIn.length} bike records on this shipment. ${ls.some(l => l.model_id) ? `<button class="linkbtn" id="mkBikes">Create missing bike records from the lines</button>` : ""}</p></div>` : `<p class="small muted">Save the shipment first, then add its lines.</p>`;
+    <p class="small muted" style="margin:0">${isParts ? "Parts shipment: lines can only be parts, and receiving it never creates or moves bikes." : `${bikesIn.length} bike records on this shipment.`} ${!isParts && ls.some(l => l.model_id) ? `<button class="linkbtn" id="mkBikes">Create missing bike records from the lines</button>` : ""}</p></div>` : `<p class="small muted">Save the shipment first, then add its lines.</p>`;
   s.invoice_aud = aud(s.usd_total, s.fx_rate);
   const dr = drawer({ title: id ? s.ref : "New shipment", wide: true, body: fieldsHtml(SHIP_F, s) + linesHtml,
     foot: `${id ? delBtn() : "<span></span>"}<span style="display:flex;gap:8px">${id && s.status !== "received" ? `<button class="btn" id="recvBtn">Mark received</button>` : ""}<button class="btn primary" id="saveBtn">Save</button></span>` });
@@ -512,7 +513,7 @@ function openShipment(id) {
   armDelete(dr, async () => { if (bikesIn.length) throw new Error("Move or delete its bike records first"); await q(sb.from("al_shipments").delete().eq("id", id)); });
   const rb = dr.querySelector("#recvBtn");
   if (rb) rb.onclick = guard(async () => {
-    if (!rb.dataset.armed) { rb.dataset.armed = 1; rb.textContent = "Confirm: bikes to stock, parts into stock"; return; }
+    if (!rb.dataset.armed) { rb.dataset.armed = 1; rb.textContent = unlinked.length ? `Confirm: ${unlinked.length} unlinked line${unlinked.length === 1 ? "" : "s"} will be skipped` : isParts ? "Confirm: parts into stock" : "Confirm: bikes to stock, parts into stock"; return; }
     const r = await q(sb.rpc("al_receive_shipment", { p_shipment_id: id, p_date: today() }));
     closeDrawer(); await rerender(); toast(recvMsg(r)); pushShopifyStock();
   });
@@ -549,9 +550,9 @@ function openShipment(id) {
   if (al) al.onclick = () => {
     const box = dr.querySelector("#lineForm"); box.hidden = false;
     box.innerHTML = `<div class="form" style="margin-top:8px">
-      <div class="field"><label>Type</label><select id="nl_t"><option value="bike">Bike model</option><option value="part">Part</option><option value="other">Other (not linked)</option></select></div>
-      <div class="field" id="nl_mw"><label>Model</label><select id="nl_m">${modelOpts().map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select></div>
-      <div class="field full" id="nl_pw" hidden><label>Part</label><input id="nl_p" list="partList" placeholder="Start typing a part name"></div>
+      <div class="field"><label>Type</label><select id="nl_t">${isParts ? "" : `<option value="bike">Bike model</option>`}<option value="part"${isParts ? " selected" : ""}>Part</option><option value="other">Other (not linked)</option></select></div>
+      <div class="field" id="nl_mw"${isParts ? " hidden" : ""}><label>Model</label><select id="nl_m">${modelOpts().map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select></div>
+      <div class="field full" id="nl_pw"${isParts ? "" : " hidden"}><label>Part</label><input id="nl_p" list="partList" placeholder="Start typing a part name"></div>
       <div class="field full"><label>Description (as on the invoice)</label><input id="nl_d"></div>
       <div class="field"><label>Qty</label><input id="nl_q" type="number" min="1" value="1"></div>
       <div class="field"><label>Unit cost AUD</label><input id="nl_u" type="number" step="any"></div>
@@ -560,6 +561,7 @@ function openShipment(id) {
     const t = box.querySelector("#nl_t"); t.onchange = () => { box.querySelector("#nl_mw").hidden = t.value !== "bike"; box.querySelector("#nl_pw").hidden = t.value !== "part"; };
     box.querySelector("#nl_go").onclick = guard(async () => {
       const row = { shipment_id: id, description: box.querySelector("#nl_d").value.trim(), qty: +box.querySelector("#nl_q").value, unit_usd: box.querySelector("#nl_u").value ? Math.round(+box.querySelector("#nl_u").value / (s.fx_rate || 1.4243) * 100) / 100 : null, spec: box.querySelector("#nl_s").value.trim() || null };
+      if (t.value === "bike" && isParts) throw new Error("This is a parts shipment, so a line can only be a part");
       if (t.value === "bike") { row.model_id = +box.querySelector("#nl_m").value; row.description ||= model(row.model_id).name; }
       if (t.value === "part") { const p = partFromInput(box.querySelector("#nl_p").value); if (!p) throw new Error("Pick a part from the list"); row.part_id = p.id; row.description ||= p.name; }
       if (!row.description || !(row.qty > 0)) throw new Error("Add a description and quantity");
@@ -596,9 +598,10 @@ async function parseInvoice(file) {
   return out;
 }
 const normName = v => (v || "").toLowerCase().split(/[（(]/)[0].replace(/[^a-z0-9]/g, "");
-function matchInvoiceLine(l) {
+function matchInvoiceLine(l, kind) {
   const n = normName(l.description);
-  const m = S.d.models.find(m => n && (n === normName(m.name) || n.startsWith(normName(m.name))));
+  // exact model name only: "XE Pro S / XF Rear Wheel Spacers" is a part, not an XE Pro S
+  const m = kind === "parts" ? null : S.d.models.find(m => n && n === normName(m.name));
   if (m) return { model_id: m.id };
   const prev = S.d.lines.find(x => x.part_id && normName(x.description) === n && (x.spec || "") === (l.spec || "")) || S.d.lines.find(x => x.part_id && normName(x.description) === n);
   if (prev) return { part_id: prev.part_id };
@@ -606,12 +609,13 @@ function matchInvoiceLine(l) {
   return p ? { part_id: p.id } : {};
 }
 async function importInvoiceLines(shipmentId, inv) {
-  const have = S.d.lines.filter(l => l.shipment_id === shipmentId);
-  const rows = inv.lines.filter(l => !have.some(h => h.description.toLowerCase() === l.description.toLowerCase() && h.qty === l.qty)).map(l => ({ shipment_id: shipmentId, ...l, ...matchInvoiceLine(l) }));
+  const have = S.d.lines.filter(l => l.shipment_id === shipmentId), kind = (byId(S.d.shipments, shipmentId) || {}).kind;
+  const rows = inv.lines.filter(l => !have.some(h => h.description.toLowerCase() === l.description.toLowerCase() && h.qty === l.qty)).map(l => ({ shipment_id: shipmentId, ...l, ...matchInvoiceLine(l, kind) }));
   if (rows.length) await q(sb.from("al_shipment_lines").insert(rows));
   await loadAll();
   // one bike record per bike, each gets its own unit number (e.g. AL-XE-PRO-R-022)
   const s = byId(S.d.shipments, shipmentId), bikesIn = S.d.bikes.filter(b => b.shipment_id === shipmentId), bikes = [];
+  if (s.kind === "parts") return rows.length;
   for (const l of S.d.lines.filter(l => l.shipment_id === shipmentId && l.model_id)) {
     const landed = l.unit_usd ? Math.round((l.unit_usd * (s.fx_rate || 1.4243) + 266) * 100) / 100 : null;
     for (let i = bikesIn.filter(b => b.model_id === l.model_id).length + bikes.filter(b => b.model_id === l.model_id).length; i < l.qty; i++) bikes.push({ model_id: l.model_id, shipment_id: shipmentId, landed_cost_aud: landed, status: ["received","arrived"].includes(s.status) ? "in_stock" : "in_transit", notes: landed ? "Landed cost is an estimate: invoice USD x FX + A$266 freight" : null });
