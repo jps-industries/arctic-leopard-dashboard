@@ -218,7 +218,7 @@ const TIERS = {
   affiliate: { label: "1 · Affiliate (code only, no bike)", kind: "collab", status: "out", flat: 200, pct: 0, agreement: "Code only, no bike. Their code gives followers A$100 off a bike (no parts discount). A$200 cash per bike sold with the code, paid monthly once the bike is delivered and paid in full. Tag @arctic_leopard_australia and Rodi Electric. No other electric dirt bike brand while active." },
   creator: { label: "2 · Creator (buys at 25% off, 3 months)", kind: "collab", status: "gifted", off: 25, flat: 200, pct: 0, agreement: "Buys the bike upfront at 25% off the store price. 1 full review + 2 reels a month for 3 months, plus stories, tagging @arctic_leopard_australia and Rodi Electric, with usage rights for our ads. Their code gives followers A$100 off a bike; A$200 back per bike sold with it. Exclusive on electric dirt bikes for the term. Insights before signing." },
   earn: { label: "3 · Earn-a-Bike (A$1,000 deposit, 12 months)", kind: "collab", status: "out", earn: "credit", buyoutOff: 25, deposit: 1000, days: 365, flat: 200, pct: 0, agreement: "A$1,000 deposit, bike goes out now. They owe the Creator price (25% off) minus the deposit; every bike sold with their code takes A$200 off what they owe (credit only, never cash). Balance due at 12 months, or return the bike at their cost in good condition (damage comes out of the deposit). Not returned or paid within 30 days = sold at the balance. 2 reels a month + stories, tagging @arctic_leopard_australia and Rodi Electric. Exclusive on electric dirt bikes. Review at 6 months. Followers get A$100 off with the code." },
-  ambassador: { label: "4 · Ambassador (invite only, earns down from cost)", kind: "ambassador", status: "out", earn: "credit_then_cash", buyoutOff: "cost", deposit: 0, days: 365, flat: 300, pct: 0, agreement: "Invite only (2-3 riders). No deposit, bike goes out now. They owe landed cost; every bike sold with their code takes A$300 off, and once it's paid off they get A$300 cash per sale. New models (XD) at cost, parts at dealer price, free servicing, branded kit, event costs covered, featured in our ads. 2 reels a month + stories and 2 events over 12 months, tagging @arctic_leopard_australia and Rodi Electric. Exclusive on electric dirt bikes. Own use only, no resale. 6-month break clause; pro-rata payback if they leave early. Followers get A$100 off with the code." },
+  ambassador: { label: "4 · Ambassador (invite only, earns down from cost)", kind: "ambassador", status: "out", earn: "credit_then_cash", buyoutOff: "cost", deposit: 0, days: 365, flat: 300, cash: 200, pct: 0, agreement: "Invite only (2-3 riders). No deposit, bike goes out now. They owe landed cost; every bike sold with their code takes A$300 off, and once it's paid off they get A$200 cash per sale. New models (XD) at cost, parts at dealer price, free servicing, branded kit, event costs covered, featured in our ads. 2 reels a month + stories and 2 events over 12 months, tagging @arctic_leopard_australia and Rodi Electric. Exclusive on electric dirt bikes. Own use only, no resale. 6-month break clause; pro-rata payback if they leave early. Followers get A$100 off with the code." },
   review_loan: { label: "5 · Review loan (2-4 weeks via a local dealer)", kind: "media", status: "out", days: 28, flat: 0, pct: 0, agreement: "Demo bike for 2-4 weeks through a dealer near them (never freighted from Perth). Return it to the dealer, or buy it at the Creator price (25% off). Tag @arctic_leopard_australia, Rodi Electric and the dealer." },
 };
 const EARN_MODE = {credit:"Code sales come off what they owe (Earn-a-Bike)",credit_then_cash:"Code sales come off, then cash once paid off (Ambassador)"};
@@ -724,7 +724,8 @@ function codeStats(l) {
   const paid = Number(l.commission_paid_aud) || 0;
   if (l.earn_mode && l.buyout_aud != null) {
     const start = Math.max(0, Number(l.buyout_aud) - (Number(l.deposit_aud) || 0));
-    const balance = Math.max(0, start - earned), cash = l.earn_mode === "credit_then_cash" ? Math.max(0, earned - start) : 0;
+    const flat = Number(l.commission_flat_aud) || 0, rate = l.cash_flat_aud != null ? Number(l.cash_flat_aud) : flat;
+    const balance = Math.max(0, start - earned), cash = l.earn_mode === "credit_then_cash" && flat ? Math.round(Math.max(0, earned - start) / flat * rate * 100) / 100 : 0;
     return { code, orders, sales, bikes, parts, earned, start, balance, cashEarned: cash, owed: Math.max(0, cash - paid) };
   }
   return { code, orders, sales, bikes, parts, earned, owed: Math.max(0, earned - paid) };
@@ -751,7 +752,7 @@ const LOAN_F = (cur) => [["tier","Collab tier (fills in the terms)","select",{op
   ["recipient","Who has it (person or channel)"],["dealer_id","Dealer (if a dealer demo)","select",{options:dealerOpts(),int:1}],["social_handle","Social handle / channel","text",{ph:"@name, YouTube channel"}],["phone","Phone","tel"],["email","Email","email"],["location","Where the bike is","text",{ph:"Suburb or venue"}],
   ["out_date","Out date","date"],["due_back","Due back","date"],["returned_date","Returned date","date"],
   ["agreement","What we agreed (videos, posts, event days, dates)","textarea"],["content_links","Links to their posts (one per line)","textarea"],
-  ["earn_mode","Earn-down deal","select",{options:Object.entries(EARN_MODE),blank:"No, not an earn-down deal"}],["buyout_aud","Price they owe for the bike AUD (earn-down)","number"],["deposit_aud","Deposit paid AUD (earn-down)","number"],
+  ["earn_mode","Earn-down deal","select",{options:Object.entries(EARN_MODE),blank:"No, not an earn-down deal"}],["buyout_aud","Price they owe for the bike AUD (earn-down)","number"],["deposit_aud","Deposit paid AUD (earn-down)","number"],["cash_flat_aud","Cash $ per sale once paid off (Ambassador)","number"],
   ["price_paid_aud","Price they paid AUD (blank if free or a loan)","number"],["discount_pct","Discount % off store price (worked out if blank)","number"],
   ["promo_code","Their discount code (same as in Shopify)","text",{ph:"e.g. MAL10"}],["terms_until","Commission deal ends","date"],["commission_flat_aud","$ per bike sold with their code (cash, or off what they owe)","number"],["commission_pct","Commission % of parts orders with their code","number"],["commission_paid_aud","Commission paid to them so far AUD","number"],
   ["condition_out","Condition going out"],["condition_back","Condition coming back"],["km_back","Km / hours on return"],["notes","Notes","textarea"]];
@@ -774,7 +775,7 @@ function openLoan(id, preset = {}) {
     const set = (k, v) => { const el = $("#f_" + k); if (el && v != null && v !== "") el.value = v; };
     set("kind", t.kind); set("status", t.status); set("commission_flat_aud", t.flat); set("commission_pct", t.pct); set("agreement", t.agreement);
     if (t.days) set("due_back", new Date(Date.now() + t.days * 864e5).toLocaleDateString("en-CA"));
-    $("#f_earn_mode").value = t.earn || ""; $("#f_deposit_aud").value = t.earn ? (t.deposit ?? "") : ""; $("#f_buyout_aud").value = t.earn ? (tierPrice({ off: t.buyoutOff }, +$("#f_bike_id").value) ?? "") : "";
+    $("#f_earn_mode").value = t.earn || ""; $("#f_cash_flat_aud").value = t.cash ?? ""; $("#f_deposit_aud").value = t.earn ? (t.deposit ?? "") : ""; $("#f_buyout_aud").value = t.earn ? (tierPrice({ off: t.buyoutOff }, +$("#f_bike_id").value) ?? "") : "";
     if (t.earn) $("#f_terms_until").value = $("#f_due_back").value;
     if (t.off) { const pr = tierPrice(t, +$("#f_bike_id").value); if (pr) { set("price_paid_aud", pr); $("#f_discount_pct").value = ""; } }
     else { $("#f_price_paid_aud").value = ""; $("#f_discount_pct").value = ""; }
@@ -788,7 +789,7 @@ function openLoan(id, preset = {}) {
     if (row.promo_code) { row.promo_code = row.promo_code.toUpperCase().replace(/\s+/g, ""); if (S.d.loans.some(x => x.id !== id && (x.promo_code || "").toUpperCase() === row.promo_code)) throw new Error(`The code ${row.promo_code} is already used by someone else`); }
     if (row.commission_paid_aud == null) row.commission_paid_aud = 0;
     if (row.earn_mode && (row.buyout_aud == null || !row.bike_id)) throw new Error("An earn-down deal needs the bike and the price they owe");
-    if (!row.earn_mode) { row.buyout_aud = null; row.deposit_aud = null; }
+    if (!row.earn_mode) { row.buyout_aud = null; row.deposit_aud = null; } if (row.earn_mode !== "credit_then_cash") row.cash_flat_aud = null;
     if (!row.recipient) throw new Error("Who has the bike?");
     if (row.status === "out" && !row.out_date) row.out_date = today();
     if (row.status === "returned" && !row.returned_date) row.returned_date = today();

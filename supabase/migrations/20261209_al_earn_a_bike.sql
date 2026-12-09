@@ -7,3 +7,6 @@ alter table public.al_bike_loans
 comment on column public.al_bike_loans.earn_mode is 'credit = code sales come off the buyout only (Earn-a-Bike); credit_then_cash = then cash per sale once paid off (Ambassador)';
 comment on column public.al_bike_loans.buyout_aud is 'Agreed price they owe for the bike (inc GST), before deposit and code credits';
 comment on column public.al_bike_loans.deposit_aud is 'Deposit paid upfront, comes off the buyout';
+-- Ambassador cash rate once the bike is paid off (A$200 per sale; credit while paying off is A$300).
+alter table public.al_bike_loans add column if not exists cash_flat_aud numeric(10,2);
+comment on column public.al_bike_loans.cash_flat_aud is 'Ambassador: cash $ per bike sold with their code once the bike is paid off';
