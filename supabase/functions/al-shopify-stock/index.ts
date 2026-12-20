@@ -1,5 +1,5 @@
 // Push dashboard stock to Shopify (staff only, called from the dashboard).
-// Parts: Shopify "available" = on hand in al_part_stock minus WARRANTY_HOLD (kept back for warranty), capped at al_parts.web_max when set, never below 0. Bikes: Shopify "available" = bikes of that model
+// Parts: Shopify "available" = on hand in al_part_stock minus al_parts.warranty_hold (default WARRANTY_HOLD, kept back for warranty), capped at al_parts.web_max when set, never below 0. Bikes: Shopify "available" = bikes of that model
 // in stock or PDI done that aren't reserved for anyone. Matched by the variant ids stored with each part / model.
 // Also registers the Shopify "orders/paid" webhook for al-shopify-order when asked.
 // Secrets (Shopify Dev Dashboard app installed on the store, scopes read_products, read_inventory,
@@ -122,12 +122,12 @@ Deno.serve(async (req) => {
     const want: { variant: string; qty: number }[] = [];
 
     if (body.all || partIds) {
-      let q = db.from("al_parts").select("id,shopify_variant_id,web_max").not("shopify_variant_id", "is", null);
+      let q = db.from("al_parts").select("id,shopify_variant_id,web_max,warranty_hold").not("shopify_variant_id", "is", null);
       if (partIds) q = q.in("id", partIds);
       const { data: parts, error } = await q; if (error) throw error;
       const { data: stock, error: e2 } = await db.from("al_part_stock").select("id,on_hand").in("id", parts!.map((p) => p.id)); if (e2) throw e2;
-      const oh = new Map(stock!.map((s) => [s.id, Math.max(0, (Number(s.on_hand) || 0) - WARRANTY_HOLD)]));
-      for (const p of parts!) want.push({ variant: p.shopify_variant_id, qty: Math.min(oh.get(p.id) ?? 0, p.web_max ?? Infinity) });
+      const oh = new Map(stock!.map((s) => [s.id, Number(s.on_hand) || 0]));
+      for (const p of parts!) want.push({ variant: p.shopify_variant_id, qty: Math.min(Math.max(0, (oh.get(p.id) ?? 0) - (p.warranty_hold ?? WARRANTY_HOLD)), p.web_max ?? Infinity) });
     }
     if (body.all || modelIds) {
       let q = db.from("al_models").select("id,shopify_variant_id").not("shopify_variant_id", "is", null);

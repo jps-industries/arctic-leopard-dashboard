@@ -16,3 +16,8 @@ select p.id, p.sku, p.name, p.series, p.rrp_aud, p.dealer_price_aud, p.landed_co
   p.web_max
 from public.al_parts p;
 revoke all on public.al_part_stock from anon;
+
+-- Per-part warranty hold (null = 2). XF Rear Fender AL-XF-040 and XF Seat AL-XF-045 hold 1 (SHAR).
+alter table public.al_parts add column if not exists warranty_hold int check (warranty_hold >= 0);
+update public.al_parts set warranty_hold = 1 where id in (173,178);
+-- al_part_stock view re-created with p.web_max, p.warranty_hold appended (see live definition).
