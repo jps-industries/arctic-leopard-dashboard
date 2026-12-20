@@ -1,5 +1,5 @@
 // Push dashboard stock to Shopify (staff only, called from the dashboard).
-// Parts: Shopify "available" = on hand in al_part_stock. Bikes: Shopify "available" = bikes of that model
+// Parts: Shopify "available" = on hand in al_part_stock minus WARRANTY_HOLD (kept back for warranty), never below 0. Bikes: Shopify "available" = bikes of that model
 // in stock or PDI done that aren't reserved for anyone. Matched by the variant ids stored with each part / model.
 // Also registers the Shopify "orders/paid" webhook for al-shopify-order when asked.
 // Secrets (Shopify Dev Dashboard app installed on the store, scopes read_products, read_inventory,
@@ -15,6 +15,8 @@ const SHOP = Deno.env.get("AL_SHOPIFY_SHOP") ?? "";
 const CID = Deno.env.get("AL_SHOPIFY_CLIENT_ID") ?? "";
 const CSECRET = Deno.env.get("AL_SHOPIFY_CLIENT_SECRET") ?? "";
 const API = "2026-01";
+// Units of each part kept back from the website for warranty (SHAR, 20 Dec 2026).
+const WARRANTY_HOLD = 2;
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info" };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, "content-type": "application/json" } });
 
@@ -124,7 +126,7 @@ Deno.serve(async (req) => {
       if (partIds) q = q.in("id", partIds);
       const { data: parts, error } = await q; if (error) throw error;
       const { data: stock, error: e2 } = await db.from("al_part_stock").select("id,on_hand").in("id", parts!.map((p) => p.id)); if (e2) throw e2;
-      const oh = new Map(stock!.map((s) => [s.id, Math.max(0, Number(s.on_hand) || 0)]));
+      const oh = new Map(stock!.map((s) => [s.id, Math.max(0, (Number(s.on_hand) || 0) - WARRANTY_HOLD)]));
       for (const p of parts!) want.push({ variant: p.shopify_variant_id, qty: oh.get(p.id) ?? 0 });
     }
     if (body.all || modelIds) {

@@ -904,7 +904,7 @@ async function openPart(id) {
   const p = id ? byId(S.d.parts, id) : { reorder_level: 0 };
   const moves = id ? await q(sb.from("al_stock_movements").select("*").eq("part_id", id).order("moved_at", { ascending: false }).order("id", { ascending: false })) : [];
   const dr = drawer({ title: id ? p.name.replace(/^(TECH )?Arctic Leopard /, "") : "New part", wide: true,
-    body: (id ? `<dl class="kv"><dt>On hand</dt><dd><b>${p.on_hand}</b></dd><dt>On order</dt><dd>${p.on_order}</dd><dt>Waiting for warranty</dt><dd>${p.warranty_pending}</dd><dt>Dealer price</dt><dd>${money(p.dealer_price_aud, 2)} (30% off RRP)</dd></dl>
+    body: (id ? `<dl class="kv"><dt>On hand</dt><dd><b>${p.on_hand}</b></dd><dt>On website</dt><dd>${Math.max(0, p.on_hand - 2)} <span class="muted small">(2 held back for warranty)</span></dd><dt>On order</dt><dd>${p.on_order}</dd><dt>Waiting for warranty</dt><dd>${p.warranty_pending}</dd><dt>Dealer price</dt><dd>${money(p.dealer_price_aud, 2)} (30% off RRP)</dd></dl>
       <div class="section"><h4>Record stock movement</h4>
       <div class="form">
         <div class="field"><label for="mv_k">What happened</label><select id="mv_k">${Object.entries(MOVE_KINDS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
